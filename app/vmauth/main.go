@@ -181,6 +181,7 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 		}
 
 		handleMissingAuthorizationError(w)
+		logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
 		return true
 	}
 
@@ -219,7 +220,25 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 	} else {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 	}
+	logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
 	return true
+}
+
+func logRequest(ac *AccessLog, r *http.Request, userName string, statusCode int, duration time.Duration) {
+	if ac == nil {
+		return
+	}
+	filters := ac.Filters
+	if filters != nil && len(filters.SkipStatusCodes) > 0 {
+		if slices.Contains(filters.SkipStatusCodes, statusCode) {
+			return
+		}
+	}
+
+	remoteAddr := httpserver.GetQuotedRemoteAddr(r)
+	requestURI := httpserver.GetRequestURI(r)
+	logger.Infof("access_log request_host=%q request_uri=%q status_code=%d remote_addr=%s user_agent=%q referer=%q duration_ms=%d username=%q",
+		r.Host, requestURI, statusCode, remoteAddr, r.UserAgent(), r.Referer(), duration.Milliseconds(), userName)
 }
 
 func getUserInfoByAuthTokens(ats []string) *UserInfo {
