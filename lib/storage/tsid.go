@@ -101,6 +101,33 @@ func (t *TSID) Unmarshal(src []byte) ([]byte, error) {
 	return src, nil
 }
 
+// singleNodeTSIDSize is the size of a TSID marshaled in the single-node layout,
+// i.e. without the leading AccountID+ProjectID (8 bytes).
+var singleNodeTSIDSize = marshaledTSIDSize - 8
+
+// UnmarshalSingle unmarshals t from src encoded in the single-node layout
+// (without the leading AccountID+ProjectID) and returns the rest of src.
+//
+// AccountID and ProjectID are set to 0, i.e. the data is assigned to tenant 0:0.
+func (t *TSID) UnmarshalSingle(src []byte) ([]byte, error) {
+	if len(src) < singleNodeTSIDSize {
+		return nil, fmt.Errorf("too short src; got %d bytes; want %d bytes", len(src), singleNodeTSIDSize)
+	}
+
+	t.AccountID = 0
+	t.ProjectID = 0
+	t.MetricGroupID = encoding.UnmarshalUint64(src)
+	src = src[8:]
+	t.JobID = encoding.UnmarshalUint32(src)
+	src = src[4:]
+	t.InstanceID = encoding.UnmarshalUint32(src)
+	src = src[4:]
+	t.MetricID = encoding.UnmarshalUint64(src)
+	src = src[8:]
+
+	return src, nil
+}
+
 // Less return true if t < b.
 func (t *TSID) Less(b *TSID) bool {
 	// Do not compare MetricIDs here as fast path for determining identical TSIDs,

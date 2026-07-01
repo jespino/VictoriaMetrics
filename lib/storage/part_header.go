@@ -31,6 +31,13 @@ type partHeader struct {
 
 	// MinDedupInterval is minimal dedup interval in milliseconds across all the blocks in the part.
 	MinDedupInterval int64
+
+	// IsSingleNode is set for parts imported from a single-node VictoriaMetrics
+	// instance. Such parts store TSIDs in the single-node layout (without the
+	// leading AccountID+ProjectID), so they must be read in that layout, with
+	// the tenant treated as 0:0. Newly written parts are always cluster parts,
+	// so this stays false for them.
+	IsSingleNode bool
 }
 
 // String returns string representation of ph.
@@ -45,6 +52,7 @@ func (ph *partHeader) Reset() {
 	ph.MinTimestamp = (1 << 63) - 1
 	ph.MaxTimestamp = -1 << 63
 	ph.MinDedupInterval = 0
+	ph.IsSingleNode = false
 }
 
 func (ph *partHeader) readMinDedupInterval(partPath string) error {

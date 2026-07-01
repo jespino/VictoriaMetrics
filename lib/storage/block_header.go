@@ -99,6 +99,10 @@ var marshaledBlockHeaderSize = func() int {
 	return len(data)
 }()
 
+// marshaledBlockHeaderSizeSingle is marshaledBlockHeaderSize for single-node
+// parts, whose TSID lacks the leading 8-byte AccountID+ProjectID.
+var marshaledBlockHeaderSizeSingle = marshaledBlockHeaderSize - 8
+
 // Marshal appends marshaled bh to dst and returns the result.
 func (bh *blockHeader) Marshal(dst []byte) []byte {
 	dst = bh.TSID.Marshal(dst)
@@ -116,12 +120,22 @@ func (bh *blockHeader) Marshal(dst []byte) []byte {
 }
 
 // Unmarshal unmarshals bh from src and returns the rest of src.
-func (bh *blockHeader) Unmarshal(src []byte) ([]byte, error) {
-	if len(src) < marshaledBlockHeaderSize {
-		return src, fmt.Errorf("too short block header; got %d bytes; want %d bytes", len(src), marshaledBlockHeaderSize)
+func (bh *blockHeader) Unmarshal(src []byte, isSingleNode bool) ([]byte, error) {
+	hdrSize := marshaledBlockHeaderSize
+	if isSingleNode {
+		hdrSize = marshaledBlockHeaderSizeSingle
+	}
+	if len(src) < hdrSize {
+		return src, fmt.Errorf("too short block header; got %d bytes; want %d bytes", len(src), hdrSize)
 	}
 
-	tail, err := bh.TSID.Unmarshal(src)
+	var tail []byte
+	var err error
+	if isSingleNode {
+		tail, err = bh.TSID.UnmarshalSingle(src)
+	} else {
+		tail, err = bh.TSID.Unmarshal(src)
+	}
 	if err != nil {
 		return src, fmt.Errorf("cannot unmarshal TSID: %w", err)
 	}
@@ -258,7 +272,7 @@ func (bh *blockHeader) validate() error {
 // appends them to dst and returns the appended result.
 //
 // Block headers must be sorted by bh.TSID.
-func unmarshalBlockHeaders(dst []blockHeader, src []byte, blockHeadersCount int) ([]blockHeader, error) {
+func unmarshalBlockHeaders(dst []blockHeader, src []byte, blockHeadersCount int, isSingleNode bool) ([]blockHeader, error) {
 	if blockHeadersCount <= 0 {
 		logger.Panicf("BUG: blockHeadersCount must be greater than zero; got %d", blockHeadersCount)
 	}
@@ -266,7 +280,7 @@ func unmarshalBlockHeaders(dst []blockHeader, src []byte, blockHeadersCount int)
 	dst = slicesutil.ExtendCapacity(dst, blockHeadersCount)
 	var bh blockHeader
 	for len(src) > 0 {
-		tmp, err := bh.Unmarshal(src)
+		tmp, err := bh.Unmarshal(src, isSingleNode)
 		if err != nil {
 			return dst, fmt.Errorf("cannot unmarshal block header: %w", err)
 		}

@@ -72,9 +72,15 @@ func (mr *metaindexRow) Marshal(dst []byte) []byte {
 }
 
 // Unmarshal unmarshals mr from src and returns the tail of src.
-func (mr *metaindexRow) Unmarshal(src []byte) ([]byte, error) {
+func (mr *metaindexRow) Unmarshal(src []byte, isSingleNode bool) ([]byte, error) {
 	// Unmarshal TSID
-	tail, err := mr.TSID.Unmarshal(src)
+	var tail []byte
+	var err error
+	if isSingleNode {
+		tail, err = mr.TSID.UnmarshalSingle(src)
+	} else {
+		tail, err = mr.TSID.Unmarshal(src)
+	}
 	if err != nil {
 		return src, fmt.Errorf("cannot unmarshal TSID: %w", err)
 	}
@@ -126,7 +132,7 @@ func (mr *metaindexRow) Unmarshal(src []byte) ([]byte, error) {
 	return src, nil
 }
 
-func unmarshalMetaindexRows(dst []metaindexRow, r io.Reader) ([]metaindexRow, error) {
+func unmarshalMetaindexRows(dst []metaindexRow, r io.Reader, isSingleNode bool) ([]metaindexRow, error) {
 	compressedData, err := io.ReadAll(r)
 	if err != nil {
 		return dst, fmt.Errorf("cannot read metaindex rows: %w", err)
@@ -144,7 +150,7 @@ func unmarshalMetaindexRows(dst []metaindexRow, r io.Reader) ([]metaindexRow, er
 			dst = append(dst, metaindexRow{})
 		}
 		mr := &dst[len(dst)-1]
-		tail, err := mr.Unmarshal(data)
+		tail, err := mr.Unmarshal(data, isSingleNode)
 		if err != nil {
 			return dst, fmt.Errorf("cannot unmarshal metaindexRow #%d from metaindex data: %w", len(dst)-dstLen, err)
 		}

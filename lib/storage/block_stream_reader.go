@@ -115,7 +115,7 @@ func (bsr *blockStreamReader) MustInitFromInmemoryPart(mp *inmemoryPart) {
 	bsr.indexReader = mp.indexData.NewReader()
 
 	var err error
-	bsr.mrs, err = unmarshalMetaindexRows(bsr.mrs[:0], mp.metaindexData.NewReader())
+	bsr.mrs, err = unmarshalMetaindexRows(bsr.mrs[:0], mp.metaindexData.NewReader(), bsr.ph.IsSingleNode)
 	if err != nil {
 		logger.Panicf("BUG: cannot unmarshal metaindex rows from inmemoryPart: %s", err)
 	}
@@ -134,7 +134,7 @@ func (bsr *blockStreamReader) MustInitFromFilePart(path string) {
 
 	metaindexPath := filepath.Join(path, metaindexFilename)
 	metaindexFile := filestream.MustOpen(metaindexPath, true)
-	mrs, err := unmarshalMetaindexRows(bsr.mrs[:0], metaindexFile)
+	mrs, err := unmarshalMetaindexRows(bsr.mrs[:0], metaindexFile, bsr.ph.IsSingleNode)
 	metaindexFile.MustClose()
 	if err != nil {
 		logger.Panicf("FATAL: cannot unmarshal metaindex rows from file part %q: %s", metaindexPath, err)
@@ -227,18 +227,22 @@ func (bsr *blockStreamReader) readBlock() error {
 	}
 
 	// Read block header.
-	if len(bsr.indexCursor) < marshaledBlockHeaderSize {
-		return fmt.Errorf("too short index data for reading block header at offset %d; got %d bytes; want %d bytes",
-			bsr.prevIndexBlockOffset(), len(bsr.indexCursor), marshaledBlockHeaderSize)
+	hdrSize := marshaledBlockHeaderSize
+	if bsr.ph.IsSingleNode {
+		hdrSize = marshaledBlockHeaderSizeSingle
 	}
-	tail, err := bsr.Block.bh.Unmarshal(bsr.indexCursor[:marshaledBlockHeaderSize])
+	if len(bsr.indexCursor) < hdrSize {
+		return fmt.Errorf("too short index data for reading block header at offset %d; got %d bytes; want %d bytes",
+			bsr.prevIndexBlockOffset(), len(bsr.indexCursor), hdrSize)
+	}
+	tail, err := bsr.Block.bh.Unmarshal(bsr.indexCursor[:hdrSize], bsr.ph.IsSingleNode)
 	if err != nil {
 		return fmt.Errorf("cannot parse block header read from index data at offset %d: %w", bsr.prevIndexBlockOffset(), err)
 	}
 	if len(tail) > 0 {
 		return fmt.Errorf("non-empty tail left after parsing block header at offset %d: %x", bsr.prevIndexBlockOffset(), tail)
 	}
-	bsr.indexCursor = bsr.indexCursor[marshaledBlockHeaderSize:]
+	bsr.indexCursor = bsr.indexCursor[hdrSize:]
 
 	bsr.blocksCount++
 	if bsr.blocksCount > bsr.ph.BlocksCount {

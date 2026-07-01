@@ -45,7 +45,7 @@ func testBlockHeaderMarshalUnmarshal(t *testing.T, bh *blockHeader) {
 		t.Fatalf("unexpected dst size; got %d; want %d", len(dst), marshaledBlockHeaderSize)
 	}
 	var bh1 blockHeader
-	tail, err := bh1.Unmarshal(dst)
+	tail, err := bh1.Unmarshal(dst, false)
 	if err != nil {
 		t.Fatalf("cannot unmarshal bh=%+v from dst=%x: %s", bh, dst, err)
 	}
@@ -68,7 +68,7 @@ func testBlockHeaderMarshalUnmarshal(t *testing.T, bh *blockHeader) {
 	suffix := []byte("bar")
 	dst = append(dst, suffix...)
 	var bh2 blockHeader
-	tail, err = bh2.Unmarshal(dst)
+	tail, err = bh2.Unmarshal(dst, false)
 	if err != nil {
 		t.Fatalf("cannot unmarshal bh=%+v from suffixed dst=%x: %s", bh, dst, err)
 	}

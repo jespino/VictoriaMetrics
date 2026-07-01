@@ -42,7 +42,7 @@ func TestMetaindexRowMarshalUnmarshal(t *testing.T) {
 func testMetaindexRowMarshalUnmarshal(t *testing.T, mr *metaindexRow) {
 	dst := mr.Marshal(nil)
 	var mr1 metaindexRow
-	tail, err := mr1.Unmarshal(dst)
+	tail, err := mr1.Unmarshal(dst, false)
 	if err != nil {
 		t.Fatalf("cannot unmarshal mr=%+v from dst=%x: %s", mr, dst, err)
 	}
@@ -65,7 +65,7 @@ func testMetaindexRowMarshalUnmarshal(t *testing.T, mr *metaindexRow) {
 	suffix := []byte("bar")
 	dst = append(dst, suffix...)
 	var mr2 metaindexRow
-	tail, err = mr2.Unmarshal(dst)
+	tail, err = mr2.Unmarshal(dst, false)
 	if err != nil {
 		t.Fatalf("cannot unmarshal mr=%+v from prefixed dst=%x: %s", mr, dst, err)
 	}

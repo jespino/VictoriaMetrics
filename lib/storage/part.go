@@ -88,7 +88,7 @@ func mustOpenFilePart(path string) *part {
 // The returned part calls MustClose on all the files passed to newPart
 // when calling part.MustClose.
 func newPart(ph *partHeader, path string, size uint64, metaindexReader filestream.ReadCloser, timestampsFile, valuesFile, indexFile fs.MustReadAtCloser) *part {
-	metaindex, err := unmarshalMetaindexRows(nil, metaindexReader)
+	metaindex, err := unmarshalMetaindexRows(nil, metaindexReader, ph.IsSingleNode)
 	if err != nil {
 		logger.Panicf("FATAL: cannot unmarshal metaindex data from %q: %s", path, err)
 	}

@@ -103,7 +103,9 @@ func (mb *MetricBlock) Unmarshal(src []byte) ([]byte, error) {
 //
 // dst.UnmarshalData isn't called on the block.
 func UnmarshalBlock(dst *Block, src []byte) ([]byte, error) {
-	tail, err := dst.bh.Unmarshal(src)
+	// Blocks transferred over the network / stored in tmp files are always in
+	// the cluster layout, so single-node decoding never applies here.
+	tail, err := dst.bh.Unmarshal(src, false)
 	if err != nil {
 		return tail, fmt.Errorf("cannot unmarshal blockHeader: %w", err)
 	}
