@@ -180,8 +180,8 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 			return true
 		}
 
-		handleMissingAuthorizationError(w)
 		logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
+		handleMissingAuthorizationError(w)
 		return true
 	}
 
@@ -194,6 +194,7 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 			logger.Panicf("BUG: unexpected nil jwt token for user %q", ui.name())
 		}
 		if !tkn.HasVMAccessClaim() && ui.JWT.DefaultVMAccessClaim == nil {
+			logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return true
 		}
@@ -210,6 +211,7 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 
 	invalidAuthTokenRequests.Inc()
 	slowdownUnauthorizedResponse(r)
+	logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
 	if *logInvalidAuthTokens {
 		err := fmt.Errorf("cannot authorize request with auth tokens %q", ats)
 		err = &httpserver.ErrorWithStatusCode{
@@ -220,7 +222,6 @@ func requestHandler(w http.ResponseWriter, r *http.Request) bool {
 	} else {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 	}
-	logRequest(authConfig.Load().UnauthorizedAccessLog, r, ``, http.StatusUnauthorized, 0)
 	return true
 }
 
