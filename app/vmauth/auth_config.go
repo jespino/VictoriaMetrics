@@ -57,8 +57,9 @@ type AuthConfig struct {
 	Users            []UserInfo `yaml:"users,omitempty"`
 	UnauthorizedUser *UserInfo  `yaml:"unauthorized_user,omitempty"`
 
-	// UnauthorizedAccessLog defines access log settings for unauthenticated requests (requests with missing or invalid auth tokens).
-	// Per-user access logging is configured via UserInfo.AccessLog.
+	// UnauthorizedAccessLog defines access log settings for requests with missing or invalid auth tokens.
+	// When unauthorized_user is configured, its access_log setting takes precedence over this one.
+	// It is useful for detecting brute-force attacks by logging the remote_addr of rejected requests.
 	UnauthorizedAccessLog *AccessLog `yaml:"unauthorized_access_log,omitempty"`
 
 	// ms holds all the metrics for the given AuthConfig
