@@ -23,13 +23,19 @@ type partHeader struct {
 
 	// The last item in the part.
 	lastItem []byte
+
+	// isSingleNode is set for parts imported from a single-node VictoriaMetrics
+	// instance. Their items lack the cluster tenant (AccountID+ProjectID) fields
+	// and must be upgraded to the cluster layout before being served.
+	isSingleNode bool
 }
 
 type partHeaderJSON struct {
-	ItemsCount  uint64
-	BlocksCount uint64
-	FirstItem   hexString
-	LastItem    hexString
+	ItemsCount   uint64
+	BlocksCount  uint64
+	FirstItem    hexString
+	LastItem     hexString
+	IsSingleNode bool `json:",omitempty"`
 }
 
 type hexString []byte
@@ -64,6 +70,7 @@ func (ph *partHeader) Reset() {
 	ph.blocksCount = 0
 	ph.firstItem = ph.firstItem[:0]
 	ph.lastItem = ph.lastItem[:0]
+	ph.isSingleNode = false
 }
 
 func (ph *partHeader) String() string {
@@ -76,6 +83,7 @@ func (ph *partHeader) CopyFrom(src *partHeader) {
 	ph.blocksCount = src.blocksCount
 	ph.firstItem = append(ph.firstItem[:0], src.firstItem...)
 	ph.lastItem = append(ph.lastItem[:0], src.lastItem...)
+	ph.isSingleNode = src.isSingleNode
 }
 
 func (ph *partHeader) MustReadMetadata(partPath string) {
@@ -109,14 +117,16 @@ func (ph *partHeader) MustReadMetadata(partPath string) {
 
 	ph.firstItem = append(ph.firstItem[:0], phj.FirstItem...)
 	ph.lastItem = append(ph.lastItem[:0], phj.LastItem...)
+	ph.isSingleNode = phj.IsSingleNode
 }
 
 func (ph *partHeader) MustWriteMetadata(partPath string) {
 	phj := &partHeaderJSON{
-		ItemsCount:  ph.itemsCount,
-		BlocksCount: ph.blocksCount,
-		FirstItem:   append([]byte{}, ph.firstItem...),
-		LastItem:    append([]byte{}, ph.lastItem...),
+		ItemsCount:   ph.itemsCount,
+		BlocksCount:  ph.blocksCount,
+		FirstItem:    append([]byte{}, ph.firstItem...),
+		LastItem:     append([]byte{}, ph.lastItem...),
+		IsSingleNode: ph.isSingleNode,
 	}
 	metadata, err := json.Marshal(&phj)
 	if err != nil {

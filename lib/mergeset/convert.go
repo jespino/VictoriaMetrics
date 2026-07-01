@@ -1,6 +1,10 @@
 package mergeset
 
 import (
+	"encoding/json"
+	"path/filepath"
+	"sort"
+
 	"github.com/VictoriaMetrics/VictoriaMetrics/lib/fs"
 	"github.com/VictoriaMetrics/VictoriaMetrics/lib/logger"
 )
@@ -12,6 +16,66 @@ import (
 // part, transform(a) <= transform(b) must hold in the destination part, so the
 // stream of transformed items stays globally sorted.
 type ItemTransformer func(dst, src []byte) []byte
+
+// UpgradeSingleNodeParts converts every part in the mergeset table directory
+// that is flagged single-node (partHeader.isSingleNode) into a cluster part by
+// applying transform to all of its items, and rewrites parts.json to point at
+// the converted parts.
+//
+// It must be called on table open, before the parts are opened/served, so that
+// the runtime only ever sees cluster parts. It is a no-op when there are no
+// single-node parts.
+//
+// The operation is crash-safe: each converted part is written under a fresh
+// directory, then parts.json is swapped atomically. parts.json is the source of
+// truth, so a crash before the swap leaves the original single-node parts in
+// place (retried on the next open), and a crash after it leaves the old part
+// dirs as orphans, which mustOpenParts removes.
+func UpgradeSingleNodeParts(dir string, transform ItemTransformer) {
+	if !fs.IsPathExist(dir) {
+		return
+	}
+	partsFile := filepath.Join(dir, partsFilename)
+	partNames := mustReadPartNames(partsFile, dir)
+
+	newNames := append([]string{}, partNames...)
+	var oldDirsToRemove []string
+	changed := false
+	for i, name := range partNames {
+		partPath := filepath.Join(dir, name)
+		var ph partHeader
+		ph.MustReadMetadata(partPath)
+		if !ph.isSingleNode {
+			continue
+		}
+		newName := name + "_cluster"
+		newPath := filepath.Join(dir, newName)
+		// Drop any leftover from a previous interrupted upgrade before retrying.
+		fs.MustRemoveDir(newPath)
+		ConvertPart(partPath, newPath, transform)
+		newNames[i] = newName
+		oldDirsToRemove = append(oldDirsToRemove, partPath)
+		changed = true
+	}
+	if !changed {
+		return
+	}
+
+	// Atomically switch parts.json to the converted parts.
+	sort.Strings(newNames)
+	data, err := json.Marshal(newNames)
+	if err != nil {
+		logger.Panicf("BUG: cannot marshal part names to JSON: %s", err)
+	}
+	fs.MustWriteAtomic(partsFile, data, true)
+	fs.MustSyncPath(dir)
+
+	// The original single-node part dirs are now orphans; remove them.
+	for _, oldPath := range oldDirsToRemove {
+		fs.MustRemoveDir(oldPath)
+	}
+	fs.MustSyncPath(dir)
+}
 
 // ConvertPart reads the mergeset part at srcDir, applies transform to every
 // item in order, and writes the transformed items as a new part to dstDir.

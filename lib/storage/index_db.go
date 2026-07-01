@@ -172,6 +172,10 @@ func mustOpenIndexDB(id uint64, tr TimeRange, name, path string, s *Storage, isR
 	}
 
 	tfssCache := lrucache.NewCache(getTagFiltersCacheSize)
+	// Upgrade any single-node parts imported into this indexdb to the cluster
+	// layout (tenant 0:0) before opening the table, so the runtime only ever
+	// deals with cluster parts.
+	mergeset.UpgradeSingleNodeParts(path, ConvertSingleNodeIndexItem)
 	tb := mergeset.MustOpenTable(path, dataFlushInterval, tfssCache.Reset, 0, mergeTagToMetricIDsRows, isReadOnly)
 	db := &indexDB{
 		legacyMinMissingTimestampByKey: make(map[string]int64),
